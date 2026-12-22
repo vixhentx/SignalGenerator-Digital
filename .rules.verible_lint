@@ -1,0 +1,2 @@
+# 对齐 AGENTS.md 命名规范: 参数与局部常量统一使用大写 SNAKE_CASE
+parameter-name-style=localparam_style:ALL_CAPS;parameter_style:ALL_CAPS
