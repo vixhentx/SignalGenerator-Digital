@@ -1,7 +1,8 @@
 `timescale 1ns/1ps
 
 module tb_wave_gen;
-    localparam int PHASE_WIDTH = 8; // 仿真采用 8 位相位累加器以缩短周期并便于观测
+    localparam int PHASE_WIDTH       = 10;  // 10 位累加器: 高 7 位为相位索引 (128 点/周期)
+    localparam int SAMPLES_PER_CYCLE = 128;
 
     localparam logic [1:0] WAVE_SINE    = 2'b00;
     localparam logic [1:0] WAVE_SQUARE  = 2'b01;
@@ -52,24 +53,25 @@ module tb_wave_gen;
         int valid_cnt;
         int clk_cnt;
         int prev_clk;
-        logic [7:0] first_cycle [8];
+        logic [7:0] first_cycle [SAMPLES_PER_CYCLE];
 
         reset_dut(sel, word);
         valid_cnt = 0;
         clk_cnt   = 0;
         prev_clk  = -1;
 
-        // 连续运行两个完整周期 (16 个采样点): 检查采样间隔与周期性
-        while (valid_cnt < 16) begin
+        // 连续运行两个完整周期 (256 个采样点): 检查采样间隔与周期性
+        while (valid_cnt < SAMPLES_PER_CYCLE * 2) begin
             @(posedge clk);
             #1;
             clk_cnt = clk_cnt + 1;
             if (sample_valid) begin
-                if (valid_cnt < 8) begin
+                if (valid_cnt < SAMPLES_PER_CYCLE) begin
                     first_cycle[valid_cnt] = sample_data;
-                end else if (sample_data !== first_cycle[valid_cnt % 8]) begin
-                    $display("FAIL [%s]: periodicity mismatch idx=%0d got=%0d prev=%0d at t=%0t",
-                             name, valid_cnt % 8, sample_data, first_cycle[valid_cnt % 8], $time);
+                end else if (sample_data !== first_cycle[valid_cnt % SAMPLES_PER_CYCLE]) begin
+                    $display("FAIL [%s]: period mismatch idx=%0d got=%0d prev=%0d at t=%0t",
+                             name, valid_cnt % SAMPLES_PER_CYCLE, sample_data,
+                             first_cycle[valid_cnt % SAMPLES_PER_CYCLE], $time);
                     $fatal(1);
                 end
                 if (cycles_per_sample > 0 && prev_clk >= 0) begin
@@ -82,7 +84,7 @@ module tb_wave_gen;
                 prev_clk  = clk_cnt;
                 valid_cnt = valid_cnt + 1;
             end
-            if (clk_cnt > 1000) begin
+            if (clk_cnt > 4000) begin
                 $display("FAIL [%s]: timeout waiting for samples at t=%0t", name, $time);
                 $fatal(1);
             end
@@ -95,17 +97,17 @@ module tb_wave_gen;
         $dumpfile("tb_wave_gen.vcd");
         $dumpvars(0, tb_wave_gen);
 
-        // 1. 验证 4 种波形在 freq_word = 64 (256/64 = 4 拍/点) 下的输出序列与间隔
-        check_waveform("SINE_DIV4",    WAVE_SINE,    8'd64,  4);
-        check_waveform("SQUARE_DIV4",  WAVE_SQUARE,  8'd64,  4);
-        check_waveform("TRI_POS_DIV4", WAVE_TRI_POS, 8'd64,  4);
-        check_waveform("TRI_NEG_DIV4", WAVE_TRI_NEG, 8'd64,  4);
+        // 1. 验证 4 种波形在 freq_word = 4 (2 拍/点) 下的采样间隔与周期性
+        check_waveform("SINE_DIV2",    WAVE_SINE,    10'd4, 2);
+        check_waveform("SQUARE_DIV2",  WAVE_SQUARE,  10'd4, 2);
+        check_waveform("TRI_POS_DIV2", WAVE_TRI_POS, 10'd4, 2);
+        check_waveform("TRI_NEG_DIV2", WAVE_TRI_NEG, 10'd4, 2);
 
-        // 2. 验证改变频率控制字: freq_word = 128 (2 拍/点, 频率加倍)
-        check_waveform("SINE_DIV2",    WAVE_SINE,    8'd128, 2);
+        // 2. 验证频率加倍: freq_word = 8 (1 拍/点)
+        check_waveform("SINE_DIV1",    WAVE_SINE,    10'd8, 1);
 
         // 3. 验证 freq_word = 0 时暂停更新
-        reset_dut(WAVE_SINE, 8'd0);
+        reset_dut(WAVE_SINE, 10'd0);
         repeat (20) begin
             @(posedge clk);
             #1;
